@@ -15,13 +15,13 @@ public final class Photo {
      */
     public Photo(int id, int ownerId, String path) {
         if (id <= 0 || ownerId <= 0) {
-            throw new IllegalArgumentException(
+            throw new InvalidPhotoException(
                     "ID фотографии и владельца должны быть положительными."
             );
         }
 
         if (path == null || path.isBlank()) {
-            throw new IllegalArgumentException(
+            throw new InvalidPhotoException(
                     "Путь к фото не должен быть пустым."
             );
         }

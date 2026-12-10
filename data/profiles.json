@@ -1,0 +1,26 @@
+{
+  "users": [
+    {"id": 1, "name": "Анна", "age": 23, "city": "Москва", "interests": ["Кино", "книги"], "contacts": {"VK": "anna"}},
+    {"id": 2, "name": "Борис", "age": 25, "city": "Москва", "interests": ["кино", "спорт"]},
+    {"id": 3, "name": "Вера", "age": 22, "city": "Казань", "interests": ["книги"]},
+    {"id": 4, "name": "Глеб", "age": 26, "city": "Москва", "interests": ["кино"]},
+    {"id": 5, "name": "Дарья", "age": 24, "city": "Тула", "interests": ["музыка"]},
+    {"id": 6, "name": "Егор", "age": 27, "city": "Тула", "interests": ["музыка", "спорт"]},
+    {"id": 7, "name": "Жанна", "age": 21, "city": "Казань", "interests": []}
+  ],
+  "photos": [
+    {"id": 10, "ownerId": 1, "path": "photos/anna.jpg"},
+    {"id": 20, "ownerId": 3, "path": "photos/vera.jpg"}
+  ],
+  "connections": [
+    {"firstId": 1, "secondId": 2},
+    {"firstId": 2, "secondId": 3},
+    {"firstId": 2, "secondId": 4},
+    {"firstId": 3, "secondId": 4},
+    {"firstId": 5, "secondId": 6}
+  ],
+  "likes": [
+    {"userId": 2, "photoId": 10},
+    {"userId": 1, "photoId": 20}
+  ]
+}

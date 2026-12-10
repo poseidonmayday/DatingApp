@@ -1,6 +1,9 @@
 package dating.model;
 
 import java.util.Collections;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -92,6 +95,31 @@ public final class SocialGraph {
         mutual.remove(secondId);
 
         return Collections.unmodifiableSet(mutual);
+    }
+
+    /**
+     * Находит сообщества как компоненты связности обходом в ширину.
+     * Изолированный пользователь образует отдельное сообщество.
+     * @return неизменяемые множества ID; участники и сообщества упорядочены по минимальному ID
+     */
+    public List<Set<Integer>> findCommunities() {
+        List<Set<Integer>> communities = new ArrayList<>();
+        Set<Integer> visited = new TreeSet<>();
+        for (int start : connections.keySet()) {
+            if (!visited.add(start)) { continue; }
+            Set<Integer> community = new TreeSet<>();
+            ArrayDeque<Integer> queue = new ArrayDeque<>();
+            queue.add(start);
+            while (!queue.isEmpty()) {
+                int current = queue.removeFirst();
+                community.add(current);
+                for (int friend : connections.get(current)) {
+                    if (visited.add(friend)) { queue.addLast(friend); }
+                }
+            }
+            communities.add(Collections.unmodifiableSet(community));
+        }
+        return List.copyOf(communities);
     }
 
     private void requireUser(int id) {

@@ -29,7 +29,7 @@ public final class DatingService {
      * @return созданный профиль
      * @throws IllegalArgumentException если данные неверны или ID занят
      */
-    public UserProfile registerUser(int id, String name, int age, String city) {
+    public synchronized UserProfile registerUser(int id, String name, int age, String city) {
         if (users.containsKey(id)) { throw new IllegalArgumentException("Пользователь с таким ID уже существует."); }
         UserProfile user = new UserProfile(id, name, age, city);
         graph.addUser(id);
@@ -63,7 +63,7 @@ public final class DatingService {
      * @return true, если интерес добавлен, false, если он уже был
      * @throws IllegalArgumentException если пользователь неизвестен или интерес пуст
      */
-    public boolean addInterest(int userId, String interest) {
+    public synchronized boolean addInterest(int userId, String interest) {
         UserProfile user = getUser(userId);
         boolean added = user.addInterest(interest);
         if (added) { log("Профиль #" + userId + ": добавлен интерес «" + UserProfile.normalize(interest, "Интерес") + "»."); }
@@ -78,7 +78,7 @@ public final class DatingService {
      * @return true при добавлении или изменении, false при повторе тех же данных
      * @throws IllegalArgumentException если пользователь или текстовые данные неверны
      */
-    public boolean setSocialContact(int userId, String network, String contact) {
+    public synchronized boolean setSocialContact(int userId, String network, String contact) {
         UserProfile user = getUser(userId);
         boolean changed = user.putSocialContact(network, contact);
         if (changed) {
@@ -96,7 +96,7 @@ public final class DatingService {
      * @return описание фотографии
      * @throws IllegalArgumentException если данные неверны, владелец неизвестен или ID занят
      */
-    public Photo addPhoto(int photoId, int ownerId, String path) {
+    public synchronized Photo addPhoto(int photoId, int ownerId, String path) {
         getUser(ownerId);
         if (photos.containsKey(photoId)) { throw new IllegalArgumentException("Фотография с таким ID уже существует."); }
         Photo photo = new Photo(photoId, ownerId, path);
@@ -139,7 +139,7 @@ public final class DatingService {
      * @throws IllegalArgumentException если пользователь или фото неизвестны либо фото своё
      * @throws IllegalStateException если этот пользователь уже лайкнул это фото
      */
-    public void likePhoto(int userId, int photoId) {
+    public synchronized void likePhoto(int userId, int photoId) {
         getUser(userId);
         Photo photo = getPhoto(photoId);
         if (photo.getOwnerId() == userId) { throw new IllegalArgumentException("Собственные фотографии лайкать нельзя."); }
@@ -184,7 +184,7 @@ public final class DatingService {
      * @return true для новой связи, false для существующей
      * @throws IllegalArgumentException если ID неизвестен или указано знакомство с собой
      */
-    public boolean addAcquaintance(int firstId, int secondId) {
+    public synchronized boolean addAcquaintance(int firstId, int secondId) {
         getUser(firstId);
         getUser(secondId);
         boolean added = graph.connect(firstId, secondId);
@@ -283,6 +283,31 @@ public final class DatingService {
      * @return неизменяемый снимок событий в порядке выполнения
      */
     public List<AppEvent> getEventLog() { return List.copyOf(eventLog); }
+
+    /**
+     * Возвращает сообщества как компоненты связности текущего графа.
+     * @return неизменяемый список неизменяемых списков профилей в порядке ID
+     */
+    public synchronized List<List<UserProfile>> findCommunities() {
+        List<List<UserProfile>> result = new ArrayList<>();
+        for (Set<Integer> ids : graph.findCommunities()) { result.add(profilesFor(ids)); }
+        return List.copyOf(result);
+    }
+
+    // Все изменения сервиса используют ту же блокировку, поэтому снимок согласован.
+    synchronized DatingService snapshotForAnalysis() {
+        DatingService copy = new DatingService();
+        for (UserProfile user : users.values()) {
+            copy.registerUser(user.getId(), user.getName(), user.getAge(), user.getCity());
+            for (String interest : user.getInterests()) { copy.addInterest(user.getId(), interest); }
+        }
+        for (int id : users.keySet()) {
+            for (int friend : graph.getFriends(id)) {
+                if (id < friend) { copy.addAcquaintance(id, friend); }
+            }
+        }
+        return copy;
+    }
 
     private List<UserProfile> profilesFor(Set<Integer> ids) {
         List<UserProfile> result = new ArrayList<>();

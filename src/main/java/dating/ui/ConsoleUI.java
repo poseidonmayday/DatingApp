@@ -1,6 +1,12 @@
 
 package dating.ui;
 
+import dating.io.ProfileJsonLoader;
+import dating.model.BenchmarkResult;
+import dating.model.RecommendationCalculator;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Locale;
 import dating.model.AppEvent;
 import dating.model.DatingService;
 import dating.model.DemoSimulator;
@@ -58,6 +64,34 @@ public final class ConsoleUI {
             return;
         }
 
+        if (args[0].equals("--load") && args.length >= 2 && args.length <= 4) {
+            try {
+                service = new ProfileJsonLoader().load(Path.of(args[1]));
+                output.println("JSON загружен. Профилей: " + service.getUsers().size());
+                printUsers(service.getUsers());
+                showCommunities();
+                printBenchmark(args.length >= 3 ? Integer.parseInt(args[2]) : 4,
+                        args.length >= 4 ? Integer.parseInt(args[3]) : 3);
+            } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
+                output.println("Ошибка: " + exception.getMessage());
+            }
+            return;
+        }
+        if (args[0].equals("--benchmark") && args.length <= 5) {
+            try {
+                int users = args.length >= 2 ? Integer.parseInt(args[1]) : 300;
+                int threads = args.length >= 3 ? Integer.parseInt(args[2]) : 4;
+                int repeats = args.length >= 4 ? Integer.parseInt(args[3]) : 3;
+                long seed = args.length >= 5 ? Long.parseLong(args[4]) : DEFAULT_SEED;
+                service = new DemoSimulator(seed).runLarge(users);
+                output.println("Граф для сравнения: пользователей " + users + ", seed=" + seed);
+                printBenchmark(threads, repeats);
+            } catch (IllegalArgumentException | IllegalStateException exception) {
+                output.println("Ошибка: " + exception.getMessage());
+            }
+            return;
+        }
+
         if (!args[0].equals("--simulate") || args.length > 2) {
             printUsage();
             return;
@@ -100,6 +134,9 @@ public final class ConsoleUI {
                     12. Добавить интерес
                     13. Добавить фотографию
                     14. Указать контакт социальной сети
+                    15. Загрузить JSON вместо текущих данных
+                    16. Сообщества графа
+                    17. Рекомендации всем: последовательный и параллельный расчёт
                     0. Выход
                     """);
 
@@ -125,14 +162,21 @@ public final class ConsoleUI {
                     case "12" -> addInterest();
                     case "13" -> addPhoto();
                     case "14" -> setContact();
+                    case "15" -> loadJson();
+                    case "16" -> showCommunities();
+                    case "17" -> printBenchmark(
+                            readIntOrDefault("Потоков 1–64 (Enter = 4):", 4),
+                            readIntOrDefault("Повторов 1–20 (Enter = 3):", 3));
                     default -> output.println(
-                            "Введите номер пункта от 0 до 14."
+                            "Введите номер пункта от 0 до 17."
                     );
                 }
             } catch (NumberFormatException exception) {
                 output.println(
                         "Некорректное число. Действие отменено, выберите пункт меню снова."
                 );
+            } catch (IOException exception) {
+                output.println("Не удалось прочитать JSON: " + exception.getMessage());
             } catch (IllegalArgumentException
                      | IllegalStateException exception) {
                 if (!inputEnded) {
@@ -140,6 +184,44 @@ public final class ConsoleUI {
                 }
             }
         }
+    }
+
+    private void loadJson() throws IOException {
+        String path = readValue("Путь к JSON (успешная загрузка заменит текущие данные):");
+        // Присваивание выполняется только после проверки всего документа.
+        DatingService loaded = new ProfileJsonLoader().load(Path.of(path));
+        service = loaded;
+        output.println("JSON загружен. Профилей: " + service.getUsers().size());
+    }
+
+    private void showCommunities() {
+        List<List<UserProfile>> communities = service.findCommunities();
+        output.println("Сообщества (компоненты связности): " + communities.size());
+        for (int i = 0; i < communities.size(); i++) {
+            output.println("Сообщество " + (i + 1) + ":");
+            printUsers(communities.get(i));
+        }
+    }
+
+    private void printBenchmark(int threads, int repetitions) {
+        BenchmarkResult result = new RecommendationCalculator(service)
+                .benchmark(ProfileFilter.all(), threads, repetitions);
+        output.println("Рекомендации рассчитаны для всех пользователей: " + result.getRecommendations().size());
+        output.println("Результаты последовательного и параллельного расчёта совпадают.");
+        output.println("Потоков: " + result.getThreads() + ", измеряемых повторов: " + result.getRepetitions());
+        output.printf(Locale.ROOT, "Последовательно, среднее: %.3f мс%n",
+                result.getSequentialNanos() / 1_000_000.0 / result.getRepetitions());
+        output.printf(Locale.ROOT, "Параллельно, среднее: %.3f мс%n",
+                result.getParallelNanos() / 1_000_000.0 / result.getRepetitions());
+        if (result.getParallelNanos() > 0) {
+            output.printf(Locale.ROOT, "Отношение последовательного времени к параллельному: %.2f%n",
+                    (double) result.getSequentialNanos() / result.getParallelNanos());
+        }
+        int count = 0;
+        for (var entry : result.getRecommendations().entrySet()) {
+            count += entry.getValue().size();
+        }
+        output.println("Всего рекомендаций: " + count);
     }
 
     private void registerUser() {
@@ -471,6 +553,8 @@ public final class ConsoleUI {
     }
 
     private void printUsage() {
+        output.println("JSON и анализ: --load data/profiles.json [потоки] [повторы]");
+        output.println("Сравнение времени: --benchmark [профили=300] [потоки=4] [повторы=3] [seed=25]");
         output.println(
                 "Запуск: java -jar target/DatingApp-1.0-SNAPSHOT.jar "
                         + "[--simulate [seed]]"
