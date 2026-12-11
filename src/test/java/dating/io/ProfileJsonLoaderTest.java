@@ -2,6 +2,8 @@ package dating.io;
 
 import dating.model.DatingService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -90,5 +92,35 @@ class ProfileJsonLoaderTest {
         assertThrows(IllegalArgumentException.class, () -> loader.load(file));
         assertThrows(IllegalArgumentException.class, () -> loader.loadFromString(null));
         assertThrows(IllegalArgumentException.class, () -> loader.load(null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{", "{\"users\":[],}", "{users:[]}", "{'users':[]}",
+            "{\"users\":[]} garbage", "{\"users\":[]}//comment", "{\"users\":[,]}",
+            "{\"users\":[] \"photos\":[]}"})
+    void rejectsMalformedJsonThroughPublicLoader(String json) {
+        invalid(json);
+    }
+
+    @Test void rejectsNullRecordsAndWrongOptionalFieldTypes() {
+        invalid("{\"users\":[null]}");
+        invalid(document(",\"photos\":[null]"));
+        invalid(document(",\"connections\":null"));
+        invalid(document(",\"likes\":false"));
+        invalid("{\"users\":[" + USER.replace("}", ",\"interests\":null}") + "]}");
+        invalid("{\"users\":[" + USER.replace("}", ",\"contacts\":[]}") + "]}");
+        invalid("{\"users\":[" + USER.replace("}", ",\"interests\":[true]}") + "]}");
+    }
+
+    @Test void rejectsNonpositiveIdsInImportedRecords() {
+        invalid("{\"users\":[" + USER.replace("\"id\":1", "\"id\":0") + "]}");
+        invalid(document(",\"photos\":[{\"id\":-10,\"ownerId\":1,\"path\":\"a.jpg\"}]"));
+        invalid(document(",\"connections\":[{\"firstId\":0,\"secondId\":2}]"));
+        invalid(document(",\"likes\":[{\"userId\":-1,\"photoId\":10}]"));
+    }
+
+    @Test void loadsEscapedTextWithoutChangingPhotoPath() {
+        String text = document(",\"photos\":[{\"id\":10,\"ownerId\":1,\"path\":\"photos/\\u0430.jpg\"}]");
+        assertEquals("photos/а.jpg", loader.loadFromString(text).getPhoto(10).getPath());
     }
 }

@@ -86,11 +86,11 @@ class RecommendationCalculatorTest {
     @Test void benchmarkReturnsMeasuredTimesAndVerifiedResults() {
         var calculator = new RecommendationCalculator(new DemoSimulator(25).runLarge(50));
         BenchmarkResult result = calculator.benchmark(ProfileFilter.all(), 4, 3);
-        assertEquals(3, result.getRepetitions());
-        assertEquals(4, result.getThreads());
-        assertTrue(result.getSequentialNanos() >= 0);
-        assertTrue(result.getParallelNanos() >= 0);
-        assertEquals(signature(calculator.calculateSequential(ProfileFilter.all())), signature(result.getRecommendations()));
+        assertEquals(3, result.repetitions());
+        assertEquals(4, result.threads());
+        assertTrue(result.sequentialNanos() >= 0);
+        assertTrue(result.parallelNanos() >= 0);
+        assertEquals(signature(calculator.calculateSequential(ProfileFilter.all())), signature(result.recommendations()));
     }
 
     @Test void largeDemoIsReproducibleAndHasValidatedBounds() {

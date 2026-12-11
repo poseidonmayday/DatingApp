@@ -58,57 +58,40 @@ public final class ConsoleUI {
             runMenu();
             return;
         }
-
-        if (args.length == 1 && args[0].equals("--help")) {
-            printUsage();
-            return;
-        }
-
-        if (args[0].equals("--load") && args.length >= 2 && args.length <= 4) {
-            try {
-                service = new ProfileJsonLoader().load(Path.of(args[1]));
-                output.println("JSON загружен. Профилей: " + service.getUsers().size());
-                printUsers(service.getUsers());
-                showCommunities();
-                printBenchmark(args.length >= 3 ? Integer.parseInt(args[2]) : 4,
-                        args.length >= 4 ? Integer.parseInt(args[3]) : 3);
-            } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
-                output.println("Ошибка: " + exception.getMessage());
-            }
-            return;
-        }
-        if (args[0].equals("--benchmark") && args.length <= 5) {
-            try {
-                int users = args.length >= 2 ? Integer.parseInt(args[1]) : 300;
-                int threads = args.length >= 3 ? Integer.parseInt(args[2]) : 4;
-                int repeats = args.length >= 4 ? Integer.parseInt(args[3]) : 3;
-                long seed = args.length >= 5 ? Long.parseLong(args[4]) : DEFAULT_SEED;
-                service = new DemoSimulator(seed).runLarge(users);
-                output.println("Граф для сравнения: пользователей " + users + ", seed=" + seed);
-                printBenchmark(threads, repeats);
-            } catch (IllegalArgumentException | IllegalStateException exception) {
-                output.println("Ошибка: " + exception.getMessage());
-            }
-            return;
-        }
-
-        if (!args[0].equals("--simulate") || args.length > 2) {
-            printUsage();
-            return;
-        }
-
         try {
-            runDemo(
-                    args.length == 2
-                            ? Long.parseLong(args[1])
-                            : DEFAULT_SEED
-            );
-        } catch (NumberFormatException exception) {
-            output.println(
-                    "Ошибка параметров: seed должен быть целым числом в диапазоне long."
-            );
-            printUsage();
+            switch (args[0]) {
+                case "--load" -> runJsonFile(args);
+                case "--benchmark" -> runBenchmark(args);
+                case "--simulate" -> {
+                    if (args.length > 2) { printUsage(); return; }
+                    runDemo(args.length == 2 ? Long.parseLong(args[1]) : DEFAULT_SEED);
+                }
+                default -> printUsage();
+            }
+        } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
+            output.println("Ошибка: " + exception.getMessage());
         }
+    }
+
+    private void runJsonFile(String[] args) throws IOException {
+        if (args.length < 2 || args.length > 4) { printUsage(); return; }
+        int threads = args.length >= 3 ? Integer.parseInt(args[2]) : 4;
+        int repeats = args.length >= 4 ? Integer.parseInt(args[3]) : 3;
+        loadJson(args[1]);
+        printUsers(service.getUsers());
+        showCommunities();
+        printBenchmark(threads, repeats);
+    }
+
+    private void runBenchmark(String[] args) {
+        if (args.length > 5) { printUsage(); return; }
+        int users = args.length >= 2 ? Integer.parseInt(args[1]) : 300;
+        int threads = args.length >= 3 ? Integer.parseInt(args[2]) : 4;
+        int repeats = args.length >= 4 ? Integer.parseInt(args[3]) : 3;
+        long seed = args.length >= 5 ? Long.parseLong(args[4]) : DEFAULT_SEED;
+        service = new DemoSimulator(seed).runLarge(users);
+        output.println("Граф для сравнения: пользователей " + users + ", seed=" + seed);
+        printBenchmark(threads, repeats);
     }
 
     private void runMenu() {
@@ -187,10 +170,12 @@ public final class ConsoleUI {
     }
 
     private void loadJson() throws IOException {
-        String path = readValue("Путь к JSON (успешная загрузка заменит текущие данные):");
-        // Присваивание выполняется только после проверки всего документа.
-        DatingService loaded = new ProfileJsonLoader().load(Path.of(path));
-        service = loaded;
+        loadJson(readValue("Путь к JSON (успешная загрузка заменит текущие данные):"));
+    }
+
+    private void loadJson(String path) throws IOException {
+        // Если загрузчик выбросит исключение, присваивание не выполнится.
+        service = new ProfileJsonLoader().load(Path.of(path));
         output.println("JSON загружен. Профилей: " + service.getUsers().size());
     }
 
@@ -206,20 +191,20 @@ public final class ConsoleUI {
     private void printBenchmark(int threads, int repetitions) {
         BenchmarkResult result = new RecommendationCalculator(service)
                 .benchmark(ProfileFilter.all(), threads, repetitions);
-        output.println("Рекомендации рассчитаны для всех пользователей: " + result.getRecommendations().size());
+        output.println("Рекомендации рассчитаны для всех пользователей: " + result.recommendations().size());
         output.println("Результаты последовательного и параллельного расчёта совпадают.");
-        output.println("Потоков: " + result.getThreads() + ", измеряемых повторов: " + result.getRepetitions());
+        output.println("Потоков: " + result.threads() + ", измеряемых повторов: " + result.repetitions());
         output.printf(Locale.ROOT, "Последовательно, среднее: %.3f мс%n",
-                result.getSequentialNanos() / 1_000_000.0 / result.getRepetitions());
+                result.sequentialNanos() / 1_000_000.0 / result.repetitions());
         output.printf(Locale.ROOT, "Параллельно, среднее: %.3f мс%n",
-                result.getParallelNanos() / 1_000_000.0 / result.getRepetitions());
-        if (result.getParallelNanos() > 0) {
+                result.parallelNanos() / 1_000_000.0 / result.repetitions());
+        if (result.parallelNanos() > 0) {
             output.printf(Locale.ROOT, "Отношение последовательного времени к параллельному: %.2f%n",
-                    (double) result.getSequentialNanos() / result.getParallelNanos());
+                    (double) result.sequentialNanos() / result.parallelNanos());
         }
         int count = 0;
-        for (var entry : result.getRecommendations().entrySet()) {
-            count += entry.getValue().size();
+        for (List<Recommendation> list : result.recommendations().values()) {
+            count += list.size();
         }
         output.println("Всего рекомендаций: " + count);
     }
